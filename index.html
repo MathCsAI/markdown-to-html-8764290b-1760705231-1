@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Markdown Viewer</title>
+    <!-- Highlight.js CSS theme -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11/styles/github.min.css">
+    <style>
+        /* Basic Reset & Body Styling */
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            padding: 0;
+            background-color: #f4f7f6;
+            color: #333;
+            line-height: 1.6;
+        }
+
+        /* Main Container for Responsiveness */
+        .container {
+            max-width: 900px;
+            margin: 20px auto;
+            padding: 20px;
+            background-color: #ffffff;
+            border-radius: 8px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+        }
+
+        /* Header Styling */
+        h1 {
+            color: #2c3e50;
+            text-align: center;
+            margin-bottom: 30px;
+            font-size: 2.2em;
+            border-bottom: 2px solid #eee;
+            padding-bottom: 15px;
+        }
+
+        /* Markdown Output Area */
+        #markdown-output {
+            padding: 20px;
+            border: 1px solid #e0e0e0;
+            border-radius: 5px;
+            min-height: 150px; /* Ensure some visible area even when empty */
+            background-color: #fafafa;
+            overflow-x: auto; /* For wide code blocks */
+        }
+
+        /* Styling for rendered markdown elements */
+        #markdown-output h1, #markdown-output h2, #markdown-output h3,
+        #markdown-output h4, #markdown-output h5, #markdown-output h6 {
+            color: #2c3e50;
+            margin-top: 1.5em;
+            margin-bottom: 0.5em;
+        }
+
+        #markdown-output p {
+            margin-bottom: 1em;
+        }
+
+        #markdown-output ul, #markdown-output ol {
+            margin-left: 20px;
+            margin-bottom: 1em;
+        }
+
+        #markdown-output pre {
+            background-color: #eef;
+            padding: 15px;
+            border-radius: 5px;
+            overflow-x: auto;
+            margin-bottom: 1em;
+        }
+
+        #markdown-output code {
+            font-family: 'Fira Code', 'Cascadia Code', 'Consolas', monospace;
+            background-color: #f0f0f0;
+            padding: 2px 4px;
+            border-radius: 3px;
+        }
+
+        /* Highlight.js specific styling override */
+        #markdown-output pre code.hljs {
+            background: #f6f8fa; /* GitHub theme background for code blocks */
+            color: #24292e;
+            padding: 1em;
+            border-radius: 5px;
+            display: block; /* Ensure it takes full width */
+        }
+
+        /* Loading and Error States */
+        .status-message {
+            text-align: center;
+            padding: 20px;
+            font-size: 1.1em;
+            color: #666;
+            background-color: #e9ecef;
+            border-radius: 5px;
+            margin-top: 20px;
+        }
+
+        .status-message.error {
+            color: #dc3545;
+            background-color: #f8d7da;
+            border: 1px solid #f5c6cb;
+        }
+
+        /* Responsive adjustments */
+        @media (max-width: 768px) {
+            .container {
+                margin: 10px;
+                padding: 15px;
+            }
+            h1 {
+                font-size: 1.8em;
+                margin-bottom: 20px;
+            }
+            #markdown-output {
+                padding: 15px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Markdown Document Viewer</h1>
+
+        <div id="loading-state" class="status-message" style="display: none;">
+            Loading markdown content...
+        </div>
+
+        <div id="markdown-output">
+            <!-- Markdown content will be rendered here -->
+        </div>
+    </div>
+
+    <!-- marked.js library from CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <!-- highlight.js library from CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/highlight.js@11/highlight.min.js"></script>
+
+    <script>
+        // CRITICAL: Markdown content provided as a data URI
+        const markdownDataUri = "data:text/markdown;base64,IyBTYW1wbGUgRG9jdW1lbnQKVGhpcyBpcyBhICoqc2FtcGxlKiogbWFya2Rvd24gZG9jdW1lbnQgd2l0aDoKLSBMaXN0cwotIENvZGUgYmxvY2tzCgpgYGBweXRob24KZGVmIGhlbGxvKCk6CiAgICBwcmludCgiSGVsbG8sIFdvcmxkISIpCmBgYAo=";
+
+        /**
+         * Decodes a base64 encoded data URI string.
+         * @param {string} dataUri - The data URI string (e.g., "data:text/plain;base64,SGVsbG8=").
+         * @returns {string|null} The decoded string, or null if an error occurs.
+         */
+        function decodeBase64Uri(dataUri) {
+            try {
+                // Split the URI to get the base64 part, which is after the first comma
+                const base64Part = dataUri.split(',')[1];
+                if (!base64Part) {
+                    throw new Error("Invalid data URI format: missing base64 part.");
+                }
+                return atob(base64Part); // Decode the base64 string
+            } catch (error) {
+                console.error("Error decoding base64 data URI:", error);
+                return null;
+            }
+        }
+
+        /**
+         * Renders markdown content from a data URI into the #markdown-output element.
+         * Integrates marked.js for markdown parsing and highlight.js for syntax highlighting.
+         */
+        async function renderMarkdownFromUri() {
+            const outputElement = document.getElementById('markdown-output');
+            const loadingElement = document.getElementById('loading-state');
+
+            // Basic checks for required DOM elements and libraries
+            if (!outputElement) {
+                console.error("Markdown output element #markdown-output not found.");
+                return;
+            }
+            if (typeof marked === 'undefined') {
+                outputElement.innerHTML = "<p class='status-message error'>Error: marked.js library not loaded. Cannot render markdown.</p>";
+                console.error("marked.js library not found.");
+                return;
+            }
+            if (typeof hljs === 'undefined') {
+                outputElement.innerHTML = "<p class='status-message error'>Error: highlight.js library not loaded. Code blocks will not be highlighted.</p>";
+                console.warn("highlight.js library not found. Code blocks will not be highlighted.");
+                // Continue without highlighting if hljs is missing, as marked.js can still parse.
+            }
+
+            // Show loading state
+            if (loadingElement) {
+                loadingElement.style.display = 'block';
+            }
+            outputElement.innerHTML = ''; // Clear previous content
+
+            try {
+                // Decode the base64 markdown content
+                const markdownText = decodeBase64Uri(markdownDataUri);
+
+                if (markdownText === null) {
+                    outputElement.innerHTML = "<p class='status-message error'>Failed to decode markdown content from data URI.</p>";
+                    return;
+                }
+
+                // Configure marked.js to integrate with highlight.js for code block highlighting
+                marked.setOptions({
+                    // Custom highlight function for marked.js to use highlight.js
+                    highlight: function(code, lang) {
+                        if (typeof hljs !== 'undefined') {
+                            const language = hljs.getLanguage(lang) ? lang : 'plaintext';
+                            return hljs.highlight(code, { language }).value;
+                        }
+                        return code; // Return original code if highlight.js is not available
+                    },
+                    langPrefix: 'hljs language-', // Add 'hljs' class to code blocks for highlight.js styling
+                    gfm: true, // Enable GitHub Flavored Markdown
+                    breaks: true, // Enable GFM line breaks (e.g., two spaces at end of line for <br>)
+                    async: false // marked.parse is synchronous by default unless this is true or a custom tokenizer/renderer is async
+                });
+
+                // Parse the markdown to HTML.
+                // marked.parse returns a Promise in newer versions (v4+), so await it.
+                const htmlContent = await marked.parse(markdownText);
+
+                // Render the HTML content into the output element
+                outputElement.innerHTML = htmlContent;
+
+                // For robustness, if marked.js's highlight option somehow misses something
+                // or if there were pre-existing code blocks, we could call hljs.highlightAll().
+                // However, with the `highlight` option configured, marked.js handles it directly
+                // for the content it generates.
+                // if (typeof hljs !== 'undefined') {
+                //     hljs.highlightAll();
+                // }
+
+            } catch (error) {
+                console.error("Error rendering markdown:", error);
+                outputElement.innerHTML = `<p class='status-message error'>An error occurred during markdown rendering: ${error.message}</p>`;
+            } finally {
+                // Hide loading state
+                if (loadingElement) {
+                    loadingElement.style.display = 'none';
+                }
+            }
+        }
+
+        // Execute the markdown rendering function once the DOM is fully loaded
+        document.addEventListener('DOMContentLoaded', renderMarkdownFromUri);
+    </script>
+</body>
+</html>
